@@ -1,0 +1,65 @@
+name: Build and publish whoosh-connect image
+
+on:
+  schedule:
+    # Weekly: Monday 04:00 UTC — check the latest upstream code and rebuild.
+    - cron: "0 4 * * 1"
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  packages: write
+
+concurrency:
+  group: whoosh-connect-bridge-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout bridge repository
+        uses: actions/checkout@v4
+
+      - name: Checkout latest upstream whoosh-connect
+        uses: actions/checkout@v4
+        with:
+          repository: tusharpandey13/whoosh-connect
+          ref: main
+          path: src
+          fetch-depth: 1
+
+      - name: Read upstream commit
+        id: upstream
+        shell: bash
+        run: |
+          short="$(git -C src rev-parse --short=8 HEAD)"
+          echo "short=${short}" >> "$GITHUB_OUTPUT"
+          echo "Upstream commit: ${short}"
+
+      - name: Set up Docker Buildx
+        uses: docker/setup-buildx-action@v3
+
+      - name: Log in to GitHub Container Registry
+        uses: docker/login-action@v3
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Build and push image
+        uses: docker/build-push-action@v6
+        with:
+          context: .
+          push: true
+          tags: |
+            ghcr.io/${{ github.repository_owner }}/whoosh-connect-bridge:latest
+            ghcr.io/${{ github.repository_owner }}/whoosh-connect-bridge:upstream-${{ steps.upstream.outputs.short }}
+          labels: |
+            org.opencontainers.image.source=${{ github.server_url }}/${{ github.repository }}
+            org.opencontainers.image.title=whoosh-connect-bridge
+            org.opencontainers.image.revision=${{ steps.upstream.outputs.short }}
+          cache-from: type=gha
+          cache-to: type=gha,mode=max

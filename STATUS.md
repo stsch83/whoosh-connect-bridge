@@ -5,14 +5,17 @@
 
 ## Stand
 
-- [ ] Projektziel schärfen
-- [ ] Datenquellen und Zugänge dokumentieren
-- [ ] ersten lauffähigen Stand herstellen
+- [x] GitHub-Repo `stsch83/whoosh-connect-bridge` angelegt (öffentlich)
+- [x] Dockerfile + Compose für `ghcr.io/stsch83/whoosh-connect-bridge` erstellt
+- [x] GitHub-Actions-Pipeline: wöchentlich + Push + manuell, baut aktuellen Upstream-Code und pusht nach GHCR
+- [x] Stack auf `vm-docker` auf GHCR-Image umgestellt; Dockhand-Eintrag (ID 37) bleibt bestehen
+- [x] End-to-End-Test auf Apple TV + KICKR CORE erfolgreich (Ganganzeige + Widerstand)
 
 ## Offen
 
-- …
+- [ ] Optional: ersten automatischen Weekly-Run und Dockhand-Update-Hinweis beobachten
+- [ ] Optional: Image zusätzlich für arm64 bauen, falls Raspberry Pi als Bridge genutzt wird
 
 ## Nächster Schritt
 
-…
+Weekly-Lauf am nächsten Montag prüfen; bei Upstream-Änderungen im GitHub-Actions-Log kontrollieren, ob ein neues `upstream-<sha>`-Tag entstanden ist.

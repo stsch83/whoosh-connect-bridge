@@ -1,0 +1,19 @@
+name: whoosh-connect
+
+services:
+  whoosh-connect:
+    image: ghcr.io/stsch83/whoosh-connect-bridge:latest
+    container_name: whoosh-connect
+    restart: unless-stopped
+    network_mode: host
+    environment:
+      TZ: Europe/Berlin
+      DBUS_SYSTEM_BUS_ADDRESS: unix:path=/run/dbus/system_bus_socket
+    volumes:
+      - /run/dbus:/run/dbus
+      - ./config:/root/.config/whoosh-connect
+    logging:
+      driver: json-file
+      options:
+        max-size: "5m"
+        max-file: "2"
