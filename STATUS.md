@@ -9,11 +9,12 @@
 - [x] Dockerfile + Compose für `ghcr.io/stsch83/whoosh-connect-bridge` erstellt
 - [x] GitHub-Actions-Pipeline: wöchentlich + Push + manuell, baut aktuellen Upstream-Code und pusht nach GHCR
 - [x] Stack auf `vm-docker` auf GHCR-Image umgestellt; Dockhand-Eintrag (ID 37) bleibt bestehen
+- [x] Erster Actions-Lauf erfolgreich: Upstream `1b4203f3`, Image `ghcr.io/stsch83/whoosh-connect-bridge:latest` öffentlich gepullt
 - [x] End-to-End-Test auf Apple TV + KICKR CORE erfolgreich (Ganganzeige + Widerstand)
 
 ## Offen
 
-- [ ] Optional: ersten automatischen Weekly-Run und Dockhand-Update-Hinweis beobachten
+- [ ] Optional: automatischen Weekly-Run und Dockhand-Update-Hinweis beobachten
 - [ ] Optional: Image zusätzlich für arm64 bauen, falls Raspberry Pi als Bridge genutzt wird
 
 ## Nächster Schritt
