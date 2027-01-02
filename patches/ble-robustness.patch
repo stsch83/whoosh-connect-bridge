@@ -1,0 +1,148 @@
+diff --git a/src/whoosh_connect/ble.py b/src/whoosh_connect/ble.py
+index b2fa34b..9d8f00a 100644
+--- a/src/whoosh_connect/ble.py
++++ b/src/whoosh_connect/ble.py
+@@ -43,7 +43,8 @@ class ClickLink:
+     def __init__(self, on_frame, on_link, scanner_factory=None, client_factory=None,
+                  clock=time.monotonic, sleep=asyncio.sleep, zwift_running=state.zwift_running,
+                  capture=None, handshake_timeout=5.0, pair_wait=10.0, reset_cooldown=30.0,
+-                 reset_settle=3.0, max_resets=3, reset_enabled=True):
++                 reset_settle=3.0, max_resets=3, reset_enabled=True,
++                 require_left=False, max_backoff=30.0):
+         if scanner_factory is None or client_factory is None:
+             from bleak import BleakClient, BleakScanner
+             scanner_factory = scanner_factory or BleakScanner
+@@ -56,6 +57,8 @@ class ClickLink:
+         self.reset_settle = reset_settle
+         self.max_resets = max_resets
+         self.reset_enabled = reset_enabled
++        self.require_left = require_left
++        self.max_backoff = max_backoff
+         self._closed = False
+         self._client = None
+ 
+@@ -79,6 +82,7 @@ class ClickLink:
+ 
+         log.info(WAKE_HINT)
+         last_hint = self.clock()
++        warned_left = False
+         try:
+             async with self.scanner_factory(cb):
+                 while not self._closed:
+@@ -86,11 +90,20 @@ class ClickLink:
+                     if left:
+                         return left[0]
+                     if found and self.clock() - first >= self.pair_wait:
+-                        log.warning("right puck only: left-side buttons unavailable")
+-                        return next(iter(found.values()))
+-                    if not found and self.clock() - last_hint >= 30:
++                        if not self.require_left:
++                            log.warning("right puck only: left-side buttons unavailable")
++                            return next(iter(found.values()))
++                        if not warned_left:
++                            warned_left = True
++                            log.warning("right puck visible, waiting for left puck "
++                                        "(required for left-side buttons and steering)")
++                            last_hint = self.clock()
++                    if self.clock() - last_hint >= 30 and (not found or self.require_left):
+                         last_hint = self.clock()
+-                        log.info(WAKE_HINT)
++                        if warned_left:
++                            log.info("Press a button on the left puck to wake it")
++                        else:
++                            log.info(WAKE_HINT)
+                     await self.sleep(0.5)
+         except Exception as e:
+             raise _map_error(e) from e
+@@ -196,6 +209,9 @@ class ClickLink:
+             except Exception:
+                 pass
+ 
++    def _backoff(self, fails: int) -> float:
++        return float(min(2 ** fails, self.max_backoff))
++
+     async def run(self) -> None:
+         fails = 0
+         first = True
+@@ -203,7 +219,7 @@ class ClickLink:
+             if not first:
+                 if self.zwift_running():
+                     log.warning("Zwift is running and will grab the Clicks; quit it (Cmd-Q)")
+-                await self.sleep(min(2 ** fails, 10))
++                await self.sleep(self._backoff(fails))
+                 fails += 1
+             first = False
+             self._ok = False
+@@ -214,11 +230,14 @@ class ClickLink:
+             except BluetoothUnavailable:
+                 raise
+             except HandshakeTimeout:
+-                log.warning("handshake timed out; retrying")
++                log.warning("handshake timed out (attempt %d); retrying in %.0f s",
++                            fails + 1, self._backoff(fails))
+             except asyncio.CancelledError:
+                 raise
+             except Exception as e:
+-                log.warning("BLE error: %s", e)
++                detail = f"{type(e).__name__}: {e}" if str(e) else f"{type(e).__name__} (no detail)"
++                log.warning("BLE error #%d: %s; retrying in %.0f s",
++                            fails + 1, detail, self._backoff(fails))
+             if self._ok:
+                 fails = 0
+                 self._cap("link", "link", up=False)
+diff --git a/src/whoosh_connect/cli.py b/src/whoosh_connect/cli.py
+index 50aee66..48cde30 100644
+--- a/src/whoosh_connect/cli.py
++++ b/src/whoosh_connect/cli.py
+@@ -34,6 +34,8 @@ def _parser() -> argparse.ArgumentParser:
+     r.add_argument("--capture")
+     r.add_argument("--reset", action="store_true",
+                    help="send 0x18 when a Click stops talking (can loop on a locked unit)")
++    r.add_argument("--require-left", action="store_true",
++                   help="wait for the left puck instead of falling back to right-only")
+     r.add_argument("--port", type=int, default=DEFAULT_PORT)
+     u = sub.add_parser("unlock", help="guide the daily Zwift unlock")
+     u.add_argument("--capture", help="also record the BLE traffic (catches the ff 03 challenge)")
+@@ -102,7 +104,8 @@ async def _run(args) -> int:
+     pipeline = Pipeline(m, [sink])
+     cap = CaptureWriter(args.capture) if args.capture else None
+     link = ClickLink(pipeline.on_frame, pipeline.on_link, capture=cap,
+-                     reset_enabled=getattr(args, "reset", False))
++                     reset_enabled=getattr(args, "reset", False),
++                     require_left=getattr(args, "require_left", False))
+ 
+     async def ticker():
+         while True:
+diff --git a/tests/test_ble.py b/tests/test_ble.py
+index a31bf14..4639d64 100644
+--- a/tests/test_ble.py
++++ b/tests/test_ble.py
+@@ -124,6 +124,28 @@ async def test_b1_right_only_after_wait_and_wake_hint(caplog):
+     assert caplog.text.count("Press a Click button") == 3  # t=0, 30, 60
+ 
+ 
++async def test_require_left_never_falls_back_to_right(caplog):
++    caplog.set_level(logging.INFO)
++    clock = Clock()
++    link = ClickLink(None, None, scanner_factory=fake_scanner([("R", RIGHT)]),
++                     client_factory=object, clock=clock, sleep=clock.sleep,
++                     require_left=True)
++    task = asyncio.create_task(link.select())
++    while clock.t < 12:
++        await asyncio.sleep(0)
++    await link.close()
++    with pytest.raises(asyncio.CancelledError):
++        await task
++    assert "right puck visible, waiting for left puck" in caplog.text
++    assert "right puck only" not in caplog.text
++
++
++def test_ble_backoff_is_capped():
++    link = ClickLink(None, None, scanner_factory=object, client_factory=object,
++                     max_backoff=4.0)
++    assert [link._backoff(n) for n in (0, 1, 2, 3, 8)] == [1.0, 2.0, 4.0, 4.0, 4.0]
++
++
+ async def test_b2_b6_handshake_and_frames(caplog):
+     caplog.set_level(logging.INFO)
+     clock = Clock()

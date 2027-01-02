@@ -39,6 +39,13 @@ jobs:
           echo "short=${short}" >> "$GITHUB_OUTPUT"
           echo "Upstream commit: ${short}"
 
+      - name: Apply local bridge patches
+        shell: bash
+        run: |
+          for patch in "$GITHUB_WORKSPACE"/patches/*.patch; do
+            git -C src apply --verbose "$patch"
+          done
+
       - name: Set up Docker Buildx
         uses: docker/setup-buildx-action@v3
 

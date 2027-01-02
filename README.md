@@ -18,6 +18,13 @@ ghcr.io/stsch83/whoosh-connect-bridge:upstream-<commit>
   - bei Push auf `main`
   - manuell per `workflow_dispatch`
 - Das Image wird öffentlich nach GHCR veröffentlicht; für den Pull auf `vm-docker` ist kein Registry-Login nötig.
+- Lokale Patches unter `patches/*.patch` werden in der CI nach dem Upstream-Checkout angewendet.
+
+Aktueller Patch `patches/ble-robustness.patch`:
+
+- `--require-left`: wartet auf den linken Puck (Anker für beide Seiten) statt nach 10 s auf „nur rechter Puck“ zurückzufallen.
+- BLE-Fehler werden mit Versuchsnummer, Ausnahmetyp und Wartezeit geloggt; der Reconnect-Backoff ist auf 30 s gedeckelt.
+- Der Compose-Stack startet mit `whoosh-connect run --require-left`.
 
 ## Betrieb auf `vm-docker`
 
@@ -71,3 +78,5 @@ Eigene Zuordnung in `config/config.toml` (Format siehe Upstream-README).
 - `whoosh-connect` ist ein Upstream-Projekt von Tushar Pandey (MIT); hier wird nur das Docker-Packaging und die Pipeline betrieben.
 - Die Brücke stellt keine eigene Ganganzeige oder kein eigenes UI; die Ganganzeige kommt aus MyWhoosh.
 - Zwift Click v2 schläft nach ca. 50 Sekunden ohne Tastendruck und braucht dann einen Knopfdruck zum Aufwecken.
+- Mit `--require-left` verbindet die Bridge bewusst nicht nur den rechten Puck; ohne verbundenen linken Puck bleiben Gänge und Steering unvollständig.
+- Lokaler Build: Upstream nach `src/` klonen, `for p in patches/*.patch; do git -C src apply "$p"; done`, dann `docker build -t whoosh-connect-bridge:local .`.
